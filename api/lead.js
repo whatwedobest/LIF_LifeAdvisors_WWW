@@ -61,7 +61,7 @@ const MONEY = [
 const CURRENT = ["Yes", "No", "Some are current", "Unsure"];
 const CONTACT_TIME = ["Morning", "Afternoon", "Evening", "Anytime"];
 const SMS_STATUS = ["verified", "skipped", "idle"];
-const FORM_LOCATION = ["contact", "lp_before_another_mca", "lp_mca_lifeline"];
+const FORM_LOCATION = ["contact", "lp_before_another_mca", "lp_mca_lifeline", "lp_construction"];
 
 function trim(value, max) {
   return String(value || "").trim().slice(0, max);
@@ -80,8 +80,9 @@ function resolveChannel(body) {
   const source = trim(body.utm_source, 200).toLowerCase();
   const medium = trim(body.utm_medium, 200).toLowerCase();
   const gclid = trim(body.gclid, 200);
+  const fbclid = trim(body.fbclid, 200);
 
-  if (["facebook", "fb", "instagram", "ig", "meta"].includes(source)) {
+  if (["facebook", "fb", "instagram", "ig", "meta"].includes(source) || fbclid) {
     return "Meta \u2013 landing page";
   }
   if (["google", "adwords"].includes(source) || gclid) {
@@ -166,7 +167,7 @@ module.exports = async function handler(req, res) {
   if (!phone || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return fail(res, 400, "lead: invalid phone or email", "Please check your phone and email, or call (888) 511-6259.");
   }
-  if (!first || !last || !business || !mcaCount || !state || !industry || !revenue || !balance || !current || !contactTime || !formLocation) {
+  if (!first || !last || !business || !mcaCount || !state || !industry || !revenue || !balance || !current || !formLocation) {
     return fail(res, 400, "lead: missing required field", "Please complete every required field, or call (888) 511-6259.");
   }
 
@@ -184,11 +185,11 @@ module.exports = async function handler(req, res) {
     [COL.revenue]: { labels: [revenue] },
     [COL.balance]: { labels: [balance] },
     [COL.current]: { labels: [current] },
-    [COL.contactTime]: { labels: [contactTime] },
+    ...(contactTime ? { [COL.contactTime]: { labels: [contactTime] } } : {}),
     [COL.smsStatus]: { labels: [smsStatus] },
     [COL.contactConsent]: { checked: "true" },
     [COL.formLocation]: { labels: [formLocation] },
-    [COL.source]: SOURCE,
+    [COL.source]: formLocation === "lp_construction" ? `${SOURCE} | ${formLocation}` : SOURCE,
     [COL.submittedAt]: {
       date: now.toISOString().slice(0, 10),
       time: now.toISOString().slice(11, 19)

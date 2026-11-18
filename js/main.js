@@ -77,12 +77,17 @@ document.querySelectorAll(".accordion-trigger").forEach((btn) => {
   });
 });
 
-document.querySelectorAll("[data-event]").forEach((el) => {
+document.querySelectorAll("[data-event], [data-cta]").forEach((el) => {
   el.addEventListener("click", () => {
     window.dataLayer = window.dataLayer || [];
+    if (el.dataset.cta) {
+      window.dataLayer.push({ event: "cta_click", cta: el.dataset.cta });
+    }
+    if (!el.dataset.event) return;
     window.dataLayer.push({
       event: el.dataset.event,
       location: el.dataset.ctaLocation || "",
+      cta: el.dataset.cta || "",
       label: el.textContent.trim()
     });
   });
@@ -172,6 +177,11 @@ function fillUtmFields(form) {
     if (!input) return;
     input.value = (stored[key] || "").slice(0, 200);
   });
+  const fallbackCampaign = form.dataset.defaultCampaign;
+  const campaignInput = form.querySelector('[name="utm_campaign"]');
+  if (fallbackCampaign && campaignInput && !campaignInput.value) {
+    campaignInput.value = fallbackCampaign.slice(0, 200);
+  }
 }
 
 persistUtms();
@@ -365,6 +375,9 @@ document.querySelectorAll(".contact-form[data-multistep]").forEach((form) => {
         location: form.dataset.formLocation || "",
         sms: smsState
       });
+      if (typeof window.fbq === "function") {
+        window.fbq("track", "Lead");
+      }
       window.location.href = "thank-you.html";
     } catch (err) {
       const fallback = "We could not send your request. Please call (888) 511-6259.";
