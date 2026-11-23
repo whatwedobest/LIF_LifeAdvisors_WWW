@@ -35,10 +35,9 @@ const COL = {
   utmContent: "text_mm8cvm6d",
   utmTerm: "text_mm8cw9m3",
   channel: "dropdown_mm8dqkwg",
-  // TODO: column IDs after they're added to the board
-  fbclid: "",
-  gclid: "",
-  pageUrl: ""
+  fbclid: "text_mm9c4z4e",
+  gclid: "text_mm9cwn84",
+  pageUrl: "text_mm9cp8bf"
 };
 
 const MCA_COUNT = ["1", "2", "3", "4 or more", "Unsure"];
@@ -72,6 +71,17 @@ const FORM_LOCATION = ["contact", "lp_before_another_mca", "lp_mca_lifeline", "l
 
 function trim(value, max) {
   return String(value || "").trim().slice(0, max);
+}
+
+function landingPageUrl(value) {
+  const raw = trim(value, 2000);
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    return parsed.origin + parsed.pathname;
+  } catch {
+    return raw;
+  }
 }
 
 function oneOf(value, allowed) {
@@ -209,6 +219,8 @@ async function sendCapiLead(req, body, { email, phone, first, last, state }) {
         status: capiRes.status,
         code: payload?.error?.code || null
       });
+    } else {
+      console.log("capi Lead sent", { status: capiRes.status, events_received: payload.events_received });
     }
   } catch (err) {
     console.error("capi Lead error", err?.message || "unknown");
@@ -323,7 +335,7 @@ module.exports = async function handler(req, res) {
   const clickColumns = [
     [COL.fbclid, trim(body.fbclid, 200)],
     [COL.gclid, trim(body.gclid, 200)],
-    [COL.pageUrl, trim(body.page_url, 2000)]
+    [COL.pageUrl, landingPageUrl(body.page_url)]
   ];
   clickColumns.forEach(([id, value]) => {
     if (id && value) columnValues[id] = value;
