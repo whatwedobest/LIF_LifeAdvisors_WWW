@@ -1,8 +1,11 @@
+const crypto = require("crypto");
+
 const BOARD_ID = 18436583382;
 const GROUP_ID = "topics";
 const SOURCE = "lifead.com 2026 website";
 const MONDAY_API = "https://api.monday.com/v2";
 const API_VERSION = "2024-10";
+const META_GRAPH = "https://graph.facebook.com/v21.0";
 const VISITOR_ERROR = "We could not send your request. Please call (888) 511-6259.";
 
 const COL = {
@@ -31,7 +34,11 @@ const COL = {
   utmCampaign: "text_mm8cg7b4",
   utmContent: "text_mm8cvm6d",
   utmTerm: "text_mm8cw9m3",
-  channel: "dropdown_mm8dqkwg"
+  channel: "dropdown_mm8dqkwg",
+  // TODO: column IDs after they're added to the board
+  fbclid: "",
+  gclid: "",
+  pageUrl: ""
 };
 
 const MCA_COUNT = ["1", "2", "3", "4 or more", "Unsure"];
@@ -119,6 +126,106 @@ function fail(res, status, logMessage, visitorMessage) {
   return json(res, status, { ok: false, error: visitorMessage });
 }
 
+function sha256(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  if (!normalized) return null;
+  return crypto.createHash("sha256").update(normalized).digest("hex");
+}
+
+function hashName(value) {
+  return sha256(String(value || "").toLowerCase().replace(/[^a-z]/g, ""));
+}
+
+function clientIp(req) {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    return forwarded.split(",")[0].trim().replace(/^::ffff:/, "");
+  }
+  const real = req.headers["x-real-ip"];
+  if (typeof real === "string" && real.trim()) {
+    return real.trim().replace(/^::ffff:/, "");
+  }
+  return String(req.socket?.remoteAddress || "").replace(/^::ffff:/, "");
+}
+
+function hashedUserData({ email, phone, first, last, state }) {
+  const userData = {
+    em: sha256(email),
+    ph: sha256(String(phone || "").replace(/\D/g, "")),
+    fn: hashName(first),
+    ln: hashName(last),
+    st: sha256(String(state || "").toLowerCase()),
+    country: sha256("us")
+  };
+  const out = {};
+  Object.entries(userData).forEach(([key, value]) => {
+    if (value) out[key] = [value];
+  });
+  return out;
+}
+
+async function sendCapiLead(req, body, { email, phone, first, last, state }) {
+  const pixelId = process.env.META_PIXEL_ID;
+  const token = process.env.META_CAPI_TOKEN;
+  if (!pixelId || !token) {
+    console.error("capi skipped: META_PIXEL_ID or META_CAPI_TOKEN not set");
+    return;
+  }
+
+  const eventId = trim(body.eventID, 100);
+  const pageUrl = trim(body.page_url, 2000);
+  const userAgent = trim(body.user_agent, 512) || trim(req.headers["user-agent"], 512);
+  const fbp = trim(body.fbp, 200);
+  const fbc = trim(body.fbc, 200);
+  const ip = clientIp(req);
+
+  const userData = hashedUserData({ email, phone, first, last, state });
+  if (ip) userData.client_ip_address = ip;
+  if (userAgent) userData.client_user_agent = userAgent;
+  if (fbp) userData.fbp = fbp;
+  if (fbc) userData.fbc = fbc;
+
+  const event = {
+    event_name: "Lead",
+    event_time: Math.floor(Date.now() / 1000),
+    action_source: "website",
+    user_data: userData
+  };
+  if (eventId) event.event_id = eventId;
+  if (pageUrl) event.event_source_url = pageUrl;
+
+  try {
+    const capiRes = await fetch(`${META_GRAPH}/${encodeURIComponent(pixelId)}/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        data: [event],
+        access_token: token
+      })
+    });
+    const payload = await capiRes.json().catch(() => ({}));
+    if (!capiRes.ok || payload.error) {
+      console.error("capi Lead failed", {
+        status: capiRes.status,
+        code: payload?.error?.code || null
+      });
+    }
+  } catch (err) {
+    console.error("capi Lead error", err?.message || "unknown");
+  }
+}
+
+function mondayErrorLog(payload, mondayRes, formLocation, channel) {
+  const firstError = payload?.errors?.[0] || {};
+  return {
+    status: mondayRes.status,
+    formLocation,
+    channel,
+    error: firstError.message || "no item id",
+    errorCode: firstError.extensions?.code || firstError.code || null
+  };
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -160,6 +267,7 @@ module.exports = async function handler(req, res) {
   const message = trim(body.message, 4000);
   const smsConsent = false;
   const contactConsent = Boolean(body.contactConsent);
+  const channel = resolveChannel(body);
 
   if (!contactConsent) {
     return fail(res, 400, "lead: contact consent missing", "Please agree to be contacted, or call (888) 511-6259.");
@@ -210,12 +318,27 @@ module.exports = async function handler(req, res) {
     if (value) columnValues[id] = value;
   });
 
-  columnValues[COL.channel] = { labels: [resolveChannel(body)] };
+  columnValues[COL.channel] = { labels: [channel] };
+
+  const clickColumns = [
+    [COL.fbclid, trim(body.fbclid, 200)],
+    [COL.gclid, trim(body.gclid, 200)],
+    [COL.pageUrl, trim(body.page_url, 2000)]
+  ];
+  clickColumns.forEach(([id, value]) => {
+    if (id && value) columnValues[id] = value;
+  });
 
   const itemName = `${business} — ${first} ${last}`.slice(0, 200);
   const query = `
     mutation ($boardId: ID!, $groupId: String, $name: String!, $cv: JSON!) {
-      create_item(board_id: $boardId, group_id: $groupId, item_name: $name, column_values: $cv) { id }
+      create_item(
+        board_id: $boardId,
+        group_id: $groupId,
+        item_name: $name,
+        column_values: $cv,
+        create_labels_if_missing: true
+      ) { id }
     }
   `;
 
@@ -241,16 +364,18 @@ module.exports = async function handler(req, res) {
     const payload = await mondayRes.json();
     const itemId = payload?.data?.create_item?.id;
     if (!mondayRes.ok || payload?.errors?.length || !itemId) {
-      return fail(
-        res,
-        502,
-        `monday create_item failed ${mondayRes.status} ${payload?.errors?.[0]?.message || "no item id"}`,
-        VISITOR_ERROR
-      );
+      console.error("monday create_item failed", mondayErrorLog(payload, mondayRes, formLocation, channel));
+      return json(res, 502, { ok: false, error: VISITOR_ERROR });
     }
 
+    await sendCapiLead(req, body, { email, phone, first, last, state });
     return json(res, 200, { ok: true });
   } catch (err) {
-    return fail(res, 502, `monday create_item error ${err?.message || "unknown"}`, VISITOR_ERROR);
+    console.error("monday create_item error", {
+      formLocation,
+      channel,
+      error: err?.message || "unknown"
+    });
+    return json(res, 502, { ok: false, error: VISITOR_ERROR });
   }
 };

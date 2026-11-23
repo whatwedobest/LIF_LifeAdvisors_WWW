@@ -186,6 +186,40 @@ function fillUtmFields(form) {
 
 persistUtms();
 
+function readCookie(name) {
+  const encoded = encodeURIComponent(name) + "=";
+  const parts = String(document.cookie || "").split(";");
+  for (const part of parts) {
+    const value = part.trim();
+    if (value.startsWith(encoded)) {
+      return decodeURIComponent(value.slice(encoded.length));
+    }
+  }
+  return "";
+}
+
+function metaEventId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const rand = Math.random() * 16 | 0;
+    const value = char === "x" ? rand : (rand & 0x3 | 0x8);
+    return value.toString(16);
+  });
+}
+
+function metaClickIds() {
+  const stored = readStoredUtms();
+  const fbclid = String(stored.fbclid || "").slice(0, 200);
+  const fbp = readCookie("_fbp").slice(0, 200);
+  let fbc = readCookie("_fbc").slice(0, 200);
+  if (!fbc && fbclid) {
+    fbc = `fb.1.${Date.now()}.${fbclid}`.slice(0, 200);
+  }
+  return { fbp, fbc, fbclid };
+}
+
 document.querySelectorAll(".contact-form[data-multistep]").forEach((form) => {
   const steps = [...form.querySelectorAll("[data-form-step]")];
   const progress = [...form.querySelectorAll(".form-progress-step")];
@@ -322,6 +356,8 @@ document.querySelectorAll(".contact-form[data-multistep]").forEach((form) => {
     }
 
     fillUtmFields(form);
+    const eventID = metaEventId();
+    const clickIds = metaClickIds();
     const btn = form.querySelector("[type=submit]");
     const original = btn?.textContent;
     if (btn) {
@@ -355,7 +391,12 @@ document.querySelectorAll(".contact-form[data-multistep]").forEach((form) => {
       utm_content: data.get("utm_content"),
       utm_term: data.get("utm_term"),
       gclid: data.get("gclid"),
-      fbclid: data.get("fbclid"),
+      fbclid: data.get("fbclid") || clickIds.fbclid,
+      fbp: clickIds.fbp,
+      fbc: clickIds.fbc,
+      eventID,
+      page_url: location.href.split("#")[0],
+      user_agent: navigator.userAgent || "",
       company_url: data.get("company_url")
     };
 
@@ -376,7 +417,7 @@ document.querySelectorAll(".contact-form[data-multistep]").forEach((form) => {
         sms: smsState
       });
       if (typeof window.fbq === "function") {
-        window.fbq("track", "Lead");
+        window.fbq("track", "Lead", {}, { eventID });
       }
       window.location.href = "thank-you.html";
     } catch (err) {
