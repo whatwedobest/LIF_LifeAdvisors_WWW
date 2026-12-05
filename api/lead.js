@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { sendEmail, alertRecipients, escapeHtml } = require("./_lib/email");
 
 const BOARD_ID = 18436583382;
 const GROUP_ID = "topics";
@@ -7,6 +8,12 @@ const MONDAY_API = "https://api.monday.com/v2";
 const API_VERSION = "2024-10";
 const META_GRAPH = "https://graph.facebook.com/v21.0";
 const VISITOR_ERROR = "We could not send your request. Please call (888) 511-6259.";
+// Hidden spam-trap fields. "company_url" is the old name (kept for cached pages);
+// phone/in-app-browser autofill can fill it, so a filled trap alone never drops a lead.
+const HONEYPOT_FIELDS = ["company_url", "lf_hp_note"];
+// A filled trap AND a submit this fast (ms after page load) is treated as a bot.
+const BOT_MAX_FORM_MS = 3000;
+const LEAD_ALERT_TO_DEFAULT = "stacey@lifead.com";
 
 const COL = {
   status: "color_mm8cw48j",
@@ -257,7 +264,15 @@ module.exports = async function handler(req, res) {
     return fail(res, 400, "lead: missing or invalid JSON body", VISITOR_ERROR);
   }
 
-  if (trim(body.company_url, 200)) {
+  const honeypotFilled = HONEYPOT_FIELDS.some((name) => trim(body[name], 200));
+  const formMs = Number(body.form_ms);
+  const tooFast = Number.isFinite(formMs) && formMs >= 0 && formMs < BOT_MAX_FORM_MS;
+  if (honeypotFilled && tooFast) {
+    console.warn("lead: dropped as bot", {
+      formLocation: trim(body.formLocation, 40),
+      formMs,
+      userAgent: trim(req.headers["user-agent"], 160)
+    });
     return json(res, 200, { ok: true });
   }
 
@@ -316,7 +331,14 @@ module.exports = async function handler(req, res) {
     }
   };
 
-  if (message) columnValues[COL.message] = { text: message };
+  const reviewNote = honeypotFilled
+    ? "[Spam check: a hidden spam-trap field was filled, often by phone autofill. Verify before working.]"
+    : "";
+  const fullMessage = [reviewNote, message].filter(Boolean).join("\n\n");
+  if (fullMessage) columnValues[COL.message] = { text: fullMessage };
+  if (honeypotFilled) {
+    console.warn("lead: spam trap filled, saving with review note", { formLocation, channel, formMs: Number.isFinite(formMs) ? formMs : null });
+  }
   if (smsConsent) columnValues[COL.smsConsent] = { checked: "true" };
 
   const utm = {
@@ -354,40 +376,109 @@ module.exports = async function handler(req, res) {
     }
   `;
 
-  try {
-    const mondayRes = await fetch(MONDAY_API, {
-      method: "POST",
-      headers: {
-        Authorization: token,
-        "Content-Type": "application/json",
-        "API-Version": API_VERSION
-      },
-      body: JSON.stringify({
-        query,
-        variables: {
-          boardId: String(BOARD_ID),
-          groupId: GROUP_ID,
-          name: itemName,
-          cv: JSON.stringify(columnValues)
-        }
-      })
-    });
+  const lead = {
+    receivedAt: now.toISOString(),
+    first, last, business, email, phone, state, industry, mcaCount, revenue, balance, current,
+    contactTime, message, formLocation, channel,
+    utm_source: trim(body.utm_source, 200),
+    utm_medium: trim(body.utm_medium, 200),
+    utm_campaign: trim(body.utm_campaign, 200),
+    utm_content: trim(body.utm_content, 200),
+    utm_term: trim(body.utm_term, 200),
+    page: landingPageUrl(body.page_url),
+    spamTrapFilled: honeypotFilled
+  };
 
-    const payload = await mondayRes.json();
-    const itemId = payload?.data?.create_item?.id;
-    if (!mondayRes.ok || payload?.errors?.length || !itemId) {
-      console.error("monday create_item failed", mondayErrorLog(payload, mondayRes, formLocation, channel));
-      return json(res, 502, { ok: false, error: VISITOR_ERROR });
-    }
-
-    await sendCapiLead(req, body, { email, phone, first, last, state });
+  const saved = await createMondayItem(token, itemName, query, columnValues, formLocation, channel);
+  if (saved.ok) {
+    if (!honeypotFilled) await sendCapiLead(req, body, { email, phone, first, last, state });
     return json(res, 200, { ok: true });
-  } catch (err) {
-    console.error("monday create_item error", {
-      formLocation,
-      channel,
-      error: err?.message || "unknown"
-    });
-    return json(res, 502, { ok: false, error: VISITOR_ERROR });
   }
+
+  // monday did not take the lead: keep a full copy in the logs and email it, so it is never lost.
+  console.error("LEAD_BACKUP", JSON.stringify({ reason: saved.reason, lead }));
+  const emailed = await emailBackupLead(lead, saved.reason);
+  if (emailed) {
+    if (!honeypotFilled) await sendCapiLead(req, body, { email, phone, first, last, state });
+    return json(res, 200, { ok: true, backup: true });
+  }
+  return json(res, 502, { ok: false, error: VISITOR_ERROR });
 };
+
+async function createMondayItem(token, itemName, query, columnValues, formLocation, channel) {
+  let lastReason = "unknown";
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const mondayRes = await fetch(MONDAY_API, {
+        method: "POST",
+        headers: {
+          Authorization: token,
+          "Content-Type": "application/json",
+          "API-Version": API_VERSION
+        },
+        body: JSON.stringify({
+          query,
+          variables: {
+            boardId: String(BOARD_ID),
+            groupId: GROUP_ID,
+            name: itemName,
+            cv: JSON.stringify(columnValues)
+          }
+        })
+      });
+      const payload = await mondayRes.json().catch(() => ({}));
+      const itemId = payload?.data?.create_item?.id;
+      if (mondayRes.ok && !payload?.errors?.length && itemId) {
+        return { ok: true, itemId };
+      }
+      const info = mondayErrorLog(payload, mondayRes, formLocation, channel);
+      console.error("monday create_item failed", { ...info, attempt });
+      lastReason = `${info.errorCode || mondayRes.status}: ${info.error}`;
+      // Only retry what can succeed on a second try (rate limits, monday outages).
+      const retryable = mondayRes.status === 429 || mondayRes.status >= 500 ||
+        ["COMPLEXITY_BUDGET_EXHAUSTED", "RATE_LIMIT_EXCEEDED", "INTERNAL_SERVER_ERROR"].includes(info.errorCode);
+      if (!retryable) break;
+    } catch (err) {
+      lastReason = `network: ${err?.message || "unknown"}`;
+      console.error("monday create_item error", { formLocation, channel, attempt, error: err?.message || "unknown" });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  }
+  return { ok: false, reason: lastReason };
+}
+
+// Email a lead that monday rejected (to LEAD_ALERT_TO, default stacey@lifead.com).
+async function emailBackupLead(lead, reason) {
+  const to = alertRecipients("LEAD_ALERT_TO", LEAD_ALERT_TO_DEFAULT);
+  const rows = [
+    ["Name", `${lead.first} ${lead.last}`],
+    ["Business", lead.business],
+    ["Phone", lead.phone],
+    ["Email", lead.email],
+    ["State", lead.state],
+    ["Industry", lead.industry],
+    ["Active MCAs", lead.mcaCount],
+    ["Monthly revenue", lead.revenue],
+    ["Total MCA balance", lead.balance],
+    ["Payments current?", lead.current],
+    ["Best time to call", lead.contactTime],
+    ["Message", lead.message],
+    ["Form", lead.formLocation],
+    ["Channel", lead.channel],
+    ["UTM", [lead.utm_source, lead.utm_medium, lead.utm_campaign, lead.utm_content, lead.utm_term].filter(Boolean).join(" / ")],
+    ["Page", lead.page],
+    ["Received", lead.receivedAt],
+    ["Spam trap filled", lead.spamTrapFilled ? "Yes (verify)" : "No"],
+    ["Why monday failed", reason]
+  ];
+  const html = `<p><strong>This website lead could NOT be saved to the monday board "Inbound Leads 2026".</strong> Please add it by hand and tell Manny so the cause can be fixed.</p>
+<table cellpadding="6" style="border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="border:1px solid #ddd"><strong>${escapeHtml(k)}</strong></td><td style="border:1px solid #ddd">${escapeHtml(v)}</td></tr>`).join("")}</table>`;
+  const text = rows.map(([k, v]) => `${k}: ${v ?? ""}`).join("\n");
+  return sendEmail({
+    to,
+    subject: `Website lead NOT in monday: ${lead.business} (${lead.first} ${lead.last})`,
+    html,
+    text,
+    replyTo: lead.email || undefined
+  });
+}

@@ -397,7 +397,8 @@ document.querySelectorAll(".contact-form[data-multistep]").forEach((form) => {
       eventID,
       page_url: location.href.split("#")[0],
       user_agent: navigator.userAgent || "",
-      company_url: data.get("company_url")
+      lf_hp_note: data.get("lf_hp_note"),
+      form_ms: Math.round(typeof performance !== "undefined" && performance.now ? performance.now() : 0)
     };
 
     try {
