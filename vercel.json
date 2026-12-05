@@ -137,5 +137,11 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/lead-health",
+      "schedule": "17 */3 * * *"
+    }
   ]
 }
