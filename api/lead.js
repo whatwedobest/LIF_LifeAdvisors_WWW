@@ -389,7 +389,11 @@ module.exports = async function handler(req, res) {
     spamTrapFilled: honeypotFilled
   };
 
-  const saved = await createMondayItem(token, itemName, query, columnValues, formLocation, channel);
+  // Preview-only test switch: skip monday so the email backup path can be tested safely.
+  const forceBackup = process.env.VERCEL_ENV === "preview" && process.env.LEAD_TEST_FORCE_BACKUP === "1";
+  const saved = forceBackup
+    ? { ok: false, reason: "TEST ONLY: monday skipped on a preview deploy to test the backup email" }
+    : await createMondayItem(token, itemName, query, columnValues, formLocation, channel);
   if (saved.ok) {
     if (!honeypotFilled) await sendCapiLead(req, body, { email, phone, first, last, state });
     return json(res, 200, { ok: true });
