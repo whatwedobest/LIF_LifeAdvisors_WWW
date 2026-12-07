@@ -27,15 +27,43 @@
 
 const heroVideo = document.querySelector(".hero-video");
 if (heroVideo) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const preferStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const saveData = Boolean(
+    connection &&
+      (connection.saveData || /^(slow-2g|2g)$/i.test(connection.effectiveType || ""))
+  );
+  const useMobileSource = window.matchMedia("(max-width: 900px)").matches || saveData;
+  const mobileSrc = "videos/hero-mobile.mp4";
+  const desktopSrc = "videos/hero.mp4";
+
+  // Safari is unreliable with <source media>, so pick the file in JS.
+  heroVideo.querySelectorAll("source").forEach((source) => source.remove());
+  if (preferStill || saveData) {
     heroVideo.pause();
     heroVideo.removeAttribute("autoplay");
-    heroVideo.remove();
+    heroVideo.removeAttribute("src");
+    heroVideo.load();
   } else {
+    heroVideo.src = useMobileSource ? mobileSrc : desktopSrc;
+    heroVideo.preload = useMobileSource ? "auto" : "metadata";
     const revealHeroVideo = () => heroVideo.classList.add("is-ready");
     if (heroVideo.readyState >= 2) revealHeroVideo();
     heroVideo.addEventListener("canplay", revealHeroVideo, { once: true });
     heroVideo.addEventListener("playing", revealHeroVideo, { once: true });
+    heroVideo.addEventListener(
+      "error",
+      () => {
+        heroVideo.classList.remove("is-ready");
+      },
+      { once: true }
+    );
+    const playAttempt = heroVideo.play();
+    if (playAttempt && typeof playAttempt.catch === "function") {
+      playAttempt.catch(() => {
+        /* Autoplay can fail; poster background remains visible. */
+      });
+    }
   }
 }
 
