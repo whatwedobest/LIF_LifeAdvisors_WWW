@@ -33,20 +33,24 @@ if (heroVideo) {
     connection &&
       (connection.saveData || /^(slow-2g|2g)$/i.test(connection.effectiveType || ""))
   );
-  const useMobileSource = window.matchMedia("(max-width: 900px)").matches || saveData;
+  const narrowViewport = window.matchMedia("(max-width: 980px)").matches;
+  const touchUi = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+  const useMobileSource = narrowViewport || touchUi || saveData;
   const mobileSrc = "videos/hero-mobile.mp4";
   const desktopSrc = "videos/hero.mp4";
 
   // Safari is unreliable with <source media>, so pick the file in JS.
+  // The sibling .hero-still image stays visible if video never becomes ready.
   heroVideo.querySelectorAll("source").forEach((source) => source.remove());
   if (preferStill || saveData) {
     heroVideo.pause();
     heroVideo.removeAttribute("autoplay");
     heroVideo.removeAttribute("src");
     heroVideo.load();
+    heroVideo.classList.remove("is-ready");
   } else {
     heroVideo.src = useMobileSource ? mobileSrc : desktopSrc;
-    heroVideo.preload = useMobileSource ? "auto" : "metadata";
+    heroVideo.preload = "auto";
     const revealHeroVideo = () => heroVideo.classList.add("is-ready");
     if (heroVideo.readyState >= 2) revealHeroVideo();
     heroVideo.addEventListener("canplay", revealHeroVideo, { once: true });
@@ -61,7 +65,7 @@ if (heroVideo) {
     const playAttempt = heroVideo.play();
     if (playAttempt && typeof playAttempt.catch === "function") {
       playAttempt.catch(() => {
-        /* Autoplay can fail; poster background remains visible. */
+        /* Autoplay can fail; .hero-still remains visible. */
       });
     }
   }
