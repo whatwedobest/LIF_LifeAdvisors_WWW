@@ -452,6 +452,14 @@ document.querySelectorAll(".contact-form[data-multistep]").forEach((form) => {
       if (typeof window.fbq === "function") {
         window.fbq("track", "Lead", {}, { eventID });
       }
+      if (typeof window.gtag === "function") {
+        window.gtag("event", "generate_lead", {
+          form_location: form.dataset.formLocation || "",
+          lead_source: payload.utm_source || "",
+          campaign: payload.utm_campaign || "",
+          ad_name: payload.utm_content || ""
+        });
+      }
       window.location.href = "thank-you.html";
     } catch (err) {
       const fallback = "We could not send your request. Please call (888) 511-6259.";
