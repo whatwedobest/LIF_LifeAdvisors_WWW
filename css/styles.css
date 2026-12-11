@@ -204,6 +204,7 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
 .hero-bg {
   position: absolute;
   inset: 0;
+  z-index: 0; /* own stacking context: the still/video z-indexes stay below .hero-overlay */
   background-color: var(--mist);
   background-image: image-set(
     url("../images/hero-poster.webp") type("image/webp"),
@@ -241,6 +242,7 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
 .hero-overlay {
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: linear-gradient(90deg, rgba(239,243,245,.96) 0%, rgba(239,243,245,.82) 38%, rgba(239,243,245,.28) 70%, rgba(239,243,245,.08) 100%);
 }
 .hero .container { position: relative; z-index: 2; padding: 80px 0 96px; }
