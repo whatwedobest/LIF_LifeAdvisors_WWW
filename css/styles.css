@@ -1423,3 +1423,10 @@ main:focus { outline: none; }
 .email-toast strong { font-size: 1rem; word-break: break-all; }
 .email-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .email-toast { transition: none; } }
+
+/* BBB Accredited Business seal (image served by BBB; do not self-host or alter) */
+.footer-trust { margin: 0 0 24px; }
+.bbb-seal { display: inline-block; line-height: 0; background: #fff; border-radius: 6px; padding: 4px; }
+.bbb-seal img { display: block; width: 120px; height: auto; max-width: none; }
+.form-seal { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: .82rem; color: var(--muted); }
+.form-seal .bbb-seal { box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
