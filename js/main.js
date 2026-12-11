@@ -546,3 +546,25 @@ document.querySelectorAll(".upload-form").forEach((form) => {
     });
   });
 })();
+
+// Phone-call taps: count every tap on a tel: link as a GA4 "click_to_call"
+// event and a Meta "Contact" event, so calls can be compared with form leads.
+(function () {
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href^="tel:"]') : null;
+    if (!a) return;
+    var where =
+      a.closest(".lp-sticky") ? "sticky_bar" :
+      a.closest("header") ? "header" :
+      a.closest("footer") ? "footer" : "body";
+    var page = (location.pathname.replace(/^\//, "").replace(/\.html$/, "") || "home");
+    try {
+      if (typeof window.gtag === "function") {
+        window.gtag("event", "click_to_call", { link_location: where, page_name: page, transport_type: "beacon" });
+      }
+      if (typeof window.fbq === "function") {
+        window.fbq("track", "Contact", { content_name: page + "_" + where });
+      }
+    } catch (err) { /* never block the call */ }
+  }, true);
+})();

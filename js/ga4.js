@@ -1,7 +1,7 @@
 (function () {
   // Google Analytics 4 for lifead.com. Paste the property's Measurement ID ("G-…") below.
   // While it is empty, nothing loads.
-  var GA4_ID = "";
+  var GA4_ID = "G-RGGKRPGERB";
   window.GA4_ID = GA4_ID;
   if (!GA4_ID) return;
 
