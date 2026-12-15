@@ -989,12 +989,13 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
 }
 .lp-header-phone:hover { color: var(--harbor-deep); }
 
-/* Hero photo: contractor in the site office. Desktop ~2048px, mobile ~1280px. */
+/* Hero photo: contractor in the site office. Desktop ~2048px, mobile ~1280px.
+   Filenames are versioned because /images is cached immutable for a year. */
 .hero-bg--construction {
-  background-image: url("../images/lp-construction-hero.jpg");
+  background-image: url("../images/lp-construction-hero-office.jpg");
   background-image: image-set(
-    url("../images/lp-construction-hero.webp") type("image/webp"),
-    url("../images/lp-construction-hero.jpg") type("image/jpeg")
+    url("../images/lp-construction-hero-office.webp") type("image/webp"),
+    url("../images/lp-construction-hero-office.jpg") type("image/jpeg")
   );
   background-position: 18% 42%;
   background-size: cover;
@@ -1356,8 +1357,8 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
   .hero-form { padding: 22px 18px 16px; }
   .page-construction .hero-bg--construction {
     background-image: image-set(
-      url("../images/lp-construction-hero-sm.webp") type("image/webp"),
-      url("../images/lp-construction-hero-sm.jpg") type("image/jpeg")
+      url("../images/lp-construction-hero-office-sm.webp") type("image/webp"),
+      url("../images/lp-construction-hero-office-sm.jpg") type("image/jpeg")
     );
     background-position: 22% 38%;
   }
