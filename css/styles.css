@@ -1166,13 +1166,17 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
 }
 .hero-form-title {
   font-size: 1.35rem;
-  margin: 0 0 6px;
+  margin: 0;
 }
 .hero-form-lead {
   font-size: .92rem;
   color: var(--muted);
-  margin: 0 0 32px;
   max-width: none;
+}
+.hero .hero-form-lead {
+  margin: 4px 0 1.35em;
+  letter-spacing: -.015em;
+  line-height: 1.35;
 }
 .lp-sticky { display: none; }
 
