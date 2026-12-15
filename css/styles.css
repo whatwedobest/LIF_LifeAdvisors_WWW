@@ -989,16 +989,14 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
 }
 .lp-header-phone:hover { color: var(--harbor-deep); }
 
-/* TODO: download Unsplash photo-1504307651254-35680f356dfd into images/ as optimized
-   WebP (~2000px desktop, ~1000px mobile) if these local files need a refresh.
-   Current files: images/lp-construction-hero.webp and images/lp-construction-hero-sm.webp. */
+/* Hero photo: contractor in the site office. Desktop ~2048px, mobile ~1280px. */
 .hero-bg--construction {
   background-image: url("../images/lp-construction-hero.jpg");
   background-image: image-set(
     url("../images/lp-construction-hero.webp") type("image/webp"),
     url("../images/lp-construction-hero.jpg") type("image/jpeg")
   );
-  background-position: 78% 42%;
+  background-position: 18% 42%;
   background-size: cover;
   background-repeat: no-repeat;
 }
@@ -1009,15 +1007,21 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
   overflow: visible;
 }
 .page-construction .hero-overlay {
-  background: linear-gradient(
-    90deg,
-    rgb(239, 243, 245) 0%,
-    rgba(239, 243, 245, .98) 38%,
-    rgba(239, 243, 245, .92) 50%,
-    rgba(239, 243, 245, .55) 68%,
-    rgba(239, 243, 245, .16) 84%,
-    rgba(239, 243, 245, .05) 100%
-  );
+  background:
+    linear-gradient(
+      90deg,
+      rgba(14, 20, 24, .08) 0%,
+      rgba(14, 20, 24, .16) 24%,
+      rgba(14, 20, 24, .55) 40%,
+      rgba(14, 20, 24, .78) 54%,
+      rgba(14, 20, 24, .84) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(14, 20, 24, .34) 0%,
+      rgba(14, 20, 24, .08) 36%,
+      rgba(14, 20, 24, .22) 100%
+    );
 }
 .page-construction .hero .container {
   display: grid;
@@ -1035,36 +1039,108 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
 }
 .page-construction .hero-lead { max-width: 38rem; margin: 18px 0 0; }
 .page-construction .hero-copy .eyebrow { font-size: 1.04rem; }
-.page-construction .hero-trust { font-size: 1.15rem; }
+.page-construction .hero-trust { font-size: 1.05rem; }
 .page-construction .hero-trust span::before { width: 8px; height: 8px; }
-.hero-pressures {
-  list-style: disc;
-  list-style-position: outside;
-  margin: 10px 0 4px;
-  padding: 0 0 0 1.2em;
-  max-width: 38rem;
+.pressure-band-lead,
+.pressure-band-close {
+  max-width: 44rem;
+  margin: 0;
+  font-family: Fraunces, Georgia, serif;
+  font-weight: 560;
+  letter-spacing: -.02em;
+  line-height: 1.28;
+  color: var(--ink);
+  font-size: clamp(1.45rem, 2.4vw, 2rem);
 }
-.hero-pressures li {
-  display: list-item;
-  margin: 0 0 10px;
-  line-height: 1.22;
-  font-size: 1.18rem;
+.pressure-band-close { margin-top: 28px; }
+.pressure-band-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin: 28px 0 0;
+  padding: 0;
+}
+.pressure-band-list li {
+  margin: 0;
+  padding: 18px 16px 20px;
+  background: var(--white);
+  border-top: 3px solid var(--gold);
+  font-size: 1.05rem;
   font-weight: 700;
+  line-height: 1.35;
   color: var(--slate);
 }
-.hero-pressures li:last-child { margin-bottom: 0; }
-@media (min-width: 900px) {
-  .hero-pressures {
-    columns: 2;
-    column-gap: 22px;
+.page-construction .pressure-band {
+  padding: 56px 0 64px;
+  background: var(--mist);
+}
+@media (min-width: 1200px) {
+  .page-construction .hero .container {
+    width: min(1680px, calc(100% - 48px));
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+    gap: 24px 32px;
+    padding: 48px 0 56px;
   }
-  .hero-pressures li { break-inside: avoid; }
+  .page-construction .hero-copy {
+    max-width: 400px;
+    margin-left: auto;
+    width: 100%;
+    padding-top: 28px;
+  }
+  .page-construction .hero-copy h1 {
+    font-size: clamp(1.85rem, 2.3vw, 2.55rem);
+    color: var(--white);
+  }
+  .page-construction .hero-copy .eyebrow { color: var(--gold); }
+  .page-construction .hero-copy .hero-lead {
+    max-width: none;
+    color: rgba(255, 255, 255, .92);
+  }
   .page-construction .hero-trust {
-    flex-wrap: nowrap;
-    gap: 14px 22px;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    color: rgba(255, 255, 255, .92);
   }
 }
+@media (max-width: 1400px) and (min-width: 1200px) {
+  .page-construction .hero .container {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 336px);
+    gap: 16px 20px;
+  }
+  .page-construction .hero-copy { max-width: 318px; }
+  .page-construction .hero-copy h1 { font-size: 1.68rem; }
+}
+@media (max-width: 1199px) and (min-width: 981px) {
+  .page-construction .hero {
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+    background: var(--mist);
+  }
+  .page-construction .hero-bg {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: min(42vw, 380px);
+    min-height: 240px;
+    background-position: 22% 40%;
+  }
+  .page-construction .hero-overlay { display: none; }
+  .page-construction .hero .container {
+    grid-template-columns: 1fr;
+    width: min(1180px, calc(100% - 48px));
+    gap: 28px;
+    padding: 40px 0 48px;
+    background: var(--mist);
+  }
+  .page-construction .hero-copy { max-width: 40rem; }
+}
+@media (max-width: 1100px) {
+  .pressure-band-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .page-construction .section { padding: 72px 0; }
+.page-construction .section.pressure-band { padding: 56px 0 64px; }
 .page-construction .hero-form textarea { min-height: 72px; }
 .hero-form .form-group { margin-bottom: 12px; }
 .hero-form .form-group input,
@@ -1198,6 +1274,8 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
   .dropdown-menu { position: static; display: block; box-shadow: none; border: 0; padding: 0 0 8px 12px; }
   .three-col, .steps, .diff-grid, .diff-grid--5, .engage-split, .quotes, .articles, .footer-grid, .contact-grid, .meaning-grid { grid-template-columns: 1fr; }
   .page-construction .hero .container { grid-template-columns: 1fr; gap: 28px; padding: 40px 0 48px; }
+  .page-construction .hero-bg--construction { background-position: 22% 40%; }
+  .pressure-band-list { grid-template-columns: 1fr 1fr; }
   .diff-grid--5 .card { grid-column: auto; }
   .diff-grid--5 .card:last-child { width: auto; }
   .steps--4, .steps--5, .steps--6 { grid-template-columns: 1fr 1fr; }
@@ -1282,9 +1360,11 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
       url("../images/lp-construction-hero-sm.webp") type("image/webp"),
       url("../images/lp-construction-hero-sm.jpg") type("image/jpeg")
     );
-    background-position: 70% 38%;
+    background-position: 22% 38%;
   }
   .container { width: calc(100% - 32px); }
+  .pressure-band-list { grid-template-columns: 1fr; }
+  .page-construction .section.pressure-band { padding: 40px 0 48px; }
   .section { padding: 72px 0; }
   .four-flow, .steps--4, .steps--5, .steps--6 { grid-template-columns: 1fr; }
   .need-box, .explain-item { padding: 28px 22px; }
