@@ -1511,7 +1511,20 @@ main:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) { .email-toast { transition: none; } }
 
 /* BBB Accredited Business seal (image served by BBB; do not self-host or alter) */
-.footer-trust { margin: 0 0 24px; }
+.footer-trust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 24px;
+}
+.footer-trust .review-badge { display: block; line-height: 0; }
+.footer-trust .review-badge img {
+  display: block;
+  width: auto;
+  height: 56px;
+  max-width: none;
+}
 .bbb-seal { display: inline-block; line-height: 0; background: #fff; border-radius: 6px; padding: 4px; }
 .bbb-seal img { display: block; width: 120px; height: auto; max-width: none; }
 .form-seal { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: .82rem; color: var(--muted); }
@@ -1528,13 +1541,13 @@ main:focus { outline: none; }
   flex: 0 0 auto;
   padding: 0;
 }
-.page-construction .review-badge {
+.page-construction .form-seal .review-badge {
   display: block;
   line-height: 0;
   flex: 0 0 auto;
 }
 .page-construction .form-seal .bbb-seal img,
-.page-construction .review-badge img {
+.page-construction .form-seal .review-badge img {
   display: block;
   width: auto;
   height: min(48px, calc((100cqw - 16px) / 6.82));
