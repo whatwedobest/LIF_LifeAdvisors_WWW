@@ -1077,7 +1077,6 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
 }
 @media (min-width: 1200px) {
   .page-construction .hero .container {
-    width: min(1680px, calc(100% - 48px));
     grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
     gap: 24px 32px;
     padding: 48px 0 56px;
