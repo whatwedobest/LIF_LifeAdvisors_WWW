@@ -1171,7 +1171,7 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
 .hero-form-lead {
   font-size: .92rem;
   color: var(--muted);
-  margin: 0 0 20px;
+  margin: 0 0 32px;
   max-width: none;
 }
 .lp-sticky { display: none; }
