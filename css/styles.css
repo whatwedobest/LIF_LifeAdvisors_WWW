@@ -1165,7 +1165,8 @@ h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); letter-spacing: -.015em; }
   scroll-margin-top: 24px;
 }
 .hero-form-title {
-  font-size: 1.35rem;
+  font-size: 1.67rem;
+  color: var(--navy);
   margin: 0;
 }
 .hero-form-lead {
