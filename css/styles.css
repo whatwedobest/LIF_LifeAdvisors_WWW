@@ -1511,3 +1511,11 @@ main:focus { outline: none; }
 .bbb-seal img { display: block; width: 120px; height: auto; max-width: none; }
 .form-seal { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: .82rem; color: var(--muted); }
 .form-seal .bbb-seal { box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+.page-construction .form-seal { flex-wrap: nowrap; gap: 6px; }
+.page-construction .form-seal .bbb-seal { padding: 2px; }
+.page-construction .form-seal .bbb-seal img { width: 64px; }
+.page-construction .review-badge { display: block; line-height: 0; flex: 0 0 auto; }
+.page-construction .review-badge img { display: block; height: 48px; width: auto; }
+@media (max-width: 1400px) and (min-width: 1200px) {
+  .page-construction .review-badge img { height: 40px; }
+}
