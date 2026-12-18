@@ -149,6 +149,20 @@ function sha256(value) {
   return crypto.createHash("sha256").update(normalized).digest("hex");
 }
 
+// Signs a monday item id so only the browser that created a partial lead can complete it.
+function leadToken(itemId) {
+  const secret = process.env.LEAD_SIGNING_SECRET || process.env.MONDAY_API_TOKEN || "";
+  if (!secret || !itemId) return "";
+  return crypto.createHmac("sha256", secret).update(`lead:${itemId}`).digest("hex").slice(0, 40);
+}
+
+function validLeadToken(itemId, token) {
+  const expected = leadToken(itemId);
+  const given = String(token || "");
+  if (!expected || given.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given));
+}
+
 function hashName(value) {
   return sha256(String(value || "").toLowerCase().replace(/[^a-z]/g, ""));
 }
@@ -296,13 +310,21 @@ module.exports = async function handler(req, res) {
   const contactConsent = Boolean(body.contactConsent);
   const channel = resolveChannel(body);
 
+  const stage = body.stage === "partial" ? "partial" : "final";
+
   if (!contactConsent) {
     return fail(res, 400, "lead: contact consent missing", "Please agree to be contacted, or call (888) 511-6259.");
   }
   if (!phone || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return fail(res, 400, "lead: invalid phone or email", "Please check your phone and email, or call (888) 511-6259.");
   }
-  if (!first || !last || !business || !mcaCount || !state || !industry || !revenue || !balance || !current || !formLocation) {
+  if (stage === "partial") {
+    if (!first || !last || !business || !formLocation) {
+      return fail(res, 400, "lead: partial missing contact field", "Please complete every required field, or call (888) 511-6259.");
+    }
+  } else if (!first || !last || !business || !mcaCount || !state || !industry || !balance || !current || !formLocation ||
+    (!revenue && formLocation !== "lp_construction")) {
+    // lp_construction's 9-step form does not ask for revenue; every other form still requires it.
     return fail(res, 400, "lead: missing required field", "Please complete every required field, or call (888) 511-6259.");
   }
 
@@ -314,12 +336,12 @@ module.exports = async function handler(req, res) {
     [COL.phone]: { phone, countryShortName: "US" },
     [COL.email]: { email, text: email },
     [COL.business]: business,
-    [COL.mcaCount]: { labels: [mcaCount] },
-    [COL.state]: { labels: [state] },
-    [COL.industry]: { labels: [industry] },
-    [COL.revenue]: { labels: [revenue] },
-    [COL.balance]: { labels: [balance] },
-    [COL.current]: { labels: [current] },
+    ...(mcaCount ? { [COL.mcaCount]: { labels: [mcaCount] } } : {}),
+    ...(state ? { [COL.state]: { labels: [state] } } : {}),
+    ...(industry ? { [COL.industry]: { labels: [industry] } } : {}),
+    ...(revenue ? { [COL.revenue]: { labels: [revenue] } } : {}),
+    ...(balance ? { [COL.balance]: { labels: [balance] } } : {}),
+    ...(current ? { [COL.current]: { labels: [current] } } : {}),
     ...(contactTime ? { [COL.contactTime]: { labels: [contactTime] } } : {}),
     [COL.smsStatus]: { labels: [smsStatus] },
     [COL.contactConsent]: { checked: "true" },
@@ -334,7 +356,10 @@ module.exports = async function handler(req, res) {
   const reviewNote = honeypotFilled
     ? "[Spam check: a hidden spam-trap field was filled, often by phone autofill. Verify before working.]"
     : "";
-  const fullMessage = [reviewNote, message].filter(Boolean).join("\n\n");
+  const partialNote = stage === "partial"
+    ? "[PARTIAL LEAD: gave contact details and agreed to be contacted, but has not finished the qualifying questions yet. Call them. This note is removed automatically if they finish the form.]"
+    : "";
+  const fullMessage = [reviewNote, partialNote, message].filter(Boolean).join("\n\n");
   if (fullMessage) columnValues[COL.message] = { text: fullMessage };
   if (honeypotFilled) {
     console.warn("lead: spam trap filled, saving with review note", { formLocation, channel, formMs: Number.isFinite(formMs) ? formMs : null });
@@ -388,6 +413,31 @@ module.exports = async function handler(req, res) {
     page: landingPageUrl(body.page_url),
     spamTrapFilled: honeypotFilled
   };
+
+  if (stage === "partial") {
+    // Partial leads go to monday right away; the Meta Lead event waits for the completed form.
+    const savedPartial = await createMondayItem(token, itemName, query, columnValues, formLocation, channel);
+    if (savedPartial.ok) {
+      return json(res, 200, { ok: true, itemId: savedPartial.itemId, token: leadToken(savedPartial.itemId) });
+    }
+    console.error("LEAD_BACKUP", JSON.stringify({ reason: savedPartial.reason, partial: true, lead }));
+    await emailBackupLead({ ...lead, partial: true }, savedPartial.reason);
+    return json(res, 200, { ok: true, backup: true });
+  }
+
+  // Final submit that follows a saved partial lead: update that same monday item.
+  const priorItemId = String(body.leadItemId || "").replace(/\D/g, "").slice(0, 20);
+  if (priorItemId && validLeadToken(priorItemId, body.leadToken)) {
+    if (!fullMessage) columnValues[COL.message] = { text: "" };
+    const updated = await updateMondayItem(token, priorItemId, columnValues, formLocation, channel);
+    if (updated.ok) {
+      if (!honeypotFilled) await sendCapiLead(req, body, { email, phone, first, last, state });
+      return json(res, 200, { ok: true });
+    }
+    console.warn("lead: partial update failed, creating a new item instead", { priorItemId, reason: updated.reason });
+  } else if (priorItemId) {
+    console.warn("lead: ignoring leadItemId with an invalid token", { formLocation });
+  }
 
   const saved = await createMondayItem(token, itemName, query, columnValues, formLocation, channel);
   if (saved.ok) {
@@ -447,6 +497,38 @@ async function createMondayItem(token, itemName, query, columnValues, formLocati
   return { ok: false, reason: lastReason };
 }
 
+async function updateMondayItem(token, itemId, columnValues, formLocation, channel) {
+  const mutation = `
+    mutation ($boardId: ID!, $itemId: ID!, $cv: JSON!) {
+      change_multiple_column_values(
+        board_id: $boardId,
+        item_id: $itemId,
+        column_values: $cv,
+        create_labels_if_missing: true
+      ) { id }
+    }
+  `;
+  try {
+    const mondayRes = await fetch(MONDAY_API, {
+      method: "POST",
+      headers: { Authorization: token, "Content-Type": "application/json", "API-Version": API_VERSION },
+      body: JSON.stringify({
+        query: mutation,
+        variables: { boardId: String(BOARD_ID), itemId: String(itemId), cv: JSON.stringify(columnValues) }
+      })
+    });
+    const payload = await mondayRes.json().catch(() => ({}));
+    if (mondayRes.ok && !payload?.errors?.length && payload?.data?.change_multiple_column_values?.id) {
+      return { ok: true };
+    }
+    const info = mondayErrorLog(payload, mondayRes, formLocation, channel);
+    console.error("monday change_multiple_column_values failed", info);
+    return { ok: false, reason: `${info.errorCode || mondayRes.status}: ${info.error}` };
+  } catch (err) {
+    return { ok: false, reason: `network: ${err?.message || "unknown"}` };
+  }
+}
+
 // Email a lead that monday rejected (to LEAD_ALERT_TO, default stacey@lifead.com).
 async function emailBackupLead(lead, reason) {
   const to = alertRecipients("LEAD_ALERT_TO", LEAD_ALERT_TO_DEFAULT);
@@ -476,7 +558,7 @@ async function emailBackupLead(lead, reason) {
   const text = rows.map(([k, v]) => `${k}: ${v ?? ""}`).join("\n");
   return sendEmail({
     to,
-    subject: `Website lead NOT in monday: ${lead.business} (${lead.first} ${lead.last})`,
+    subject: `${lead.partial ? "PARTIAL " : ""}Website lead NOT in monday: ${lead.business} (${lead.first} ${lead.last})`,
     html,
     text,
     replyTo: lead.email || undefined
