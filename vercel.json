@@ -10,6 +10,16 @@
       "permanent": true
     },
     {
+      "source": "/Home",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/home",
+      "destination": "/",
+      "permanent": true
+    },
+    {
       "source": "/About",
       "destination": "/about.html",
       "permanent": true
